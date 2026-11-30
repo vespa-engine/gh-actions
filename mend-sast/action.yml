@@ -145,7 +145,7 @@ runs:
 
     - name: Upload SARIF Report
       if: ${{ inputs.github-upload == 'true' && steps.scan.outputs.mend-exit != '' }}
-      uses: github/codeql-action/upload-sarif@e46ed2cbd01164d986452f91f178727624ae40d7 # v4.35.3
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: 'mend.sarif'
         category: 'Mend SAST'
