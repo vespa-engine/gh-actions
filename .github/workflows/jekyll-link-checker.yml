@@ -57,13 +57,17 @@ on:
         required: false
         type: string
         default: ""
+      public-github-links:
+        description: Check GitHub links anonymously when all targets are public.
+        type: boolean
+        default: false
     secrets:
       github-app-id:
-        description: Github App ID with read access
-        required: true
+        description: GitHub App ID with read access (required unless public-github-links is true)
+        required: false
       github-app-priv-key:
-        description: Private Key for the Github App
-        required: true
+        description: GitHub App private key (required unless public-github-links is true)
+        required: false
 
 defaults:
   run:
@@ -158,6 +162,7 @@ jobs:
 
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: app-token
+        if: ${{ ! inputs.public-github-links }}
         with:
           app-id: ${{ secrets.github-app-id }}
           private-key: ${{ secrets.github-app-priv-key }}
@@ -179,6 +184,12 @@ jobs:
             echo "SWAP_URLS: ${SWAP_URLS}"
           fi
 
+          TYPHOEUS='{"connecttimeout": 10, "timeout": 30, "accept_encoding": "zstd,br,gzip,deflate"}'
+          if [[ "${{ inputs.public-github-links }}" != "true" ]]; then
+            : "${REQ_TOKEN:?The GitHub App did not return a token}"
+            TYPHOEUS="$(jq -c '.headers = {Authorization: ("Bearer " + env.REQ_TOKEN)}' <<< "$TYPHOEUS")"
+          fi
+
           bundle exec htmlproofer \
             --allow-missing-href \
             --hydra '{"max_concurrency": 1}' \
@@ -187,6 +198,6 @@ jobs:
             --no-check-external-hash \
             --no-enforce-https \
             --swap-urls "${SWAP_URLS}" \
-            --typhoeus '{"connecttimeout": 10, "timeout": 30, "accept_encoding": "zstd,br,gzip,deflate", "headers": {"Authorization": "Bearer ${{ env.REQ_TOKEN }}" } }' \
+            --typhoeus "$TYPHOEUS" \
             ${{ inputs.additional-args }} \
             _site
