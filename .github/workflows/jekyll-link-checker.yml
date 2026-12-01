@@ -190,14 +190,30 @@ jobs:
             TYPHOEUS="$(jq -c '.headers = {Authorization: ("Bearer " + env.REQ_TOKEN)}' <<< "$TYPHOEUS")"
           fi
 
-          bundle exec htmlproofer \
-            --allow-missing-href \
-            --hydra '{"max_concurrency": 1}' \
-            --ignore-files "${IGNORE_FILES}" \
-            --ignore-urls "${IGNORE_URLS}" \
-            --no-check-external-hash \
-            --no-enforce-https \
-            --swap-urls "${SWAP_URLS}" \
-            --typhoeus "$TYPHOEUS" \
-            ${{ inputs.additional-args }} \
-            _site
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if bundle exec htmlproofer \
+              --allow-missing-href \
+              --hydra '{"max_concurrency": 1}' \
+              --ignore-files "${IGNORE_FILES}" \
+              --ignore-urls "${IGNORE_URLS}" \
+              --no-check-external-hash \
+              --no-enforce-https \
+              --swap-urls "${SWAP_URLS}" \
+              --typhoeus "$TYPHOEUS" \
+              ${{ inputs.additional-args }} \
+              _site 2>&1 | tee "$log"; then
+              exit 0
+            else
+              status=$?
+            fi
+
+            if [[ "$attempt" == 3 ]] || ! grep -Eq '^[[:space:]]*External link .* failed \(status code 503\)$' "$log"; then
+              exit "$status"
+            fi
+
+            delay=$((10 * attempt))
+            echo "::warning::GitHub link check returned HTTP 503. Retrying in ${delay}s."
+            sleep "$delay"
+          done
